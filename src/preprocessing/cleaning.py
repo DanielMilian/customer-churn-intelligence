@@ -12,9 +12,9 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     df.columns = df.columns.str.strip()
 
     categorical_columns = df.select_dtypes(
-        include=["object"]
+        include=["object", "str"]
     ).columns
-
+    
     for column in categorical_columns:
         df[column] = df[column].str.strip()
 

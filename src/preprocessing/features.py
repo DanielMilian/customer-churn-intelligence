@@ -38,7 +38,7 @@ def get_feature_types(
     ).columns.tolist()
 
     categorical_features = X.select_dtypes(
-        include=["object", "category"]
+        include=["object", "str", "category"]
     ).columns.tolist()
 
     return numerical_features, categorical_features
