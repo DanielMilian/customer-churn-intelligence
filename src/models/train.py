@@ -1,7 +1,6 @@
+
 import joblib
 import pandas as pd
-
-from pathlib import Path
 
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
@@ -48,53 +47,57 @@ def build_preprocessor(
 
 def evaluate_model(
     model: Pipeline,
-    X_test: pd.DataFrame,
-    y_test: pd.Series,
+    X: pd.DataFrame,
+    y: pd.Series,
 ) -> dict:
 
-    predictions = model.predict(X_test)
-    probabilities = model.predict_proba(X_test)[:, 1]
+    predictions = model.predict(X)
+    probabilities = model.predict_proba(X)[:, 1]
 
     return {
-        "accuracy": accuracy_score(y_test, predictions),
-        "precision": precision_score(y_test, predictions, zero_division=0),
-        "recall": recall_score(y_test, predictions, zero_division=0),
-        "f1": f1_score(y_test, predictions, zero_division=0),
-        "roc_auc": roc_auc_score(y_test, probabilities),
+        "accuracy": accuracy_score(y, predictions),
+        "precision": precision_score(y, predictions, zero_division=0),
+        "recall": recall_score(y, predictions, zero_division=0),
+        "f1": f1_score(y, predictions, zero_division=0),
+        "roc_auc": roc_auc_score(y, probabilities),
     }
 
 
 def main():
-    
-    fitted_models = {}
 
-    data_path = (
-        PROCESSED_DATA_DIR / "telco_churn_cleaned.csv"
-    )
+    data_path = PROCESSED_DATA_DIR / "telco_churn_cleaned.csv"
 
     df = pd.read_csv(data_path)
 
     X, y = split_features_target(df)
 
-    numerical_features, categorical_features = (
-        get_feature_types(X)
-    )
+    numerical_features, categorical_features = get_feature_types(X)
 
-    X_train, X_test, y_train, y_test = train_test_split(
+    # First split: 80% development, 20% final test.
+    X_development, X_test, y_development, y_test = train_test_split(
         X,
         y,
-        test_size=0.2,
+        test_size=0.20,
         random_state=42,
         stratify=y,
     )
 
-    print(f"Training samples: {len(X_train)}")
-    print(f"Testing samples: {len(X_test)}")
-
-    preprocessor = build_preprocessor(
-        numerical_features,
-        categorical_features,
+    # Second split: 75% of development for training,
+    # 25% for validation.
+    # Overall: 60% training, 20% validation, 20% testing.
+    X_train, X_validation, y_train, y_validation = train_test_split(
+        X_development,
+        y_development,
+        test_size=0.25,
+        random_state=42,
+        stratify=y_development,
     )
+
+    print("\nDATA SPLIT")
+    print("----------")
+    print(f"Training samples:   {len(X_train)}")
+    print(f"Validation samples: {len(X_validation)}")
+    print(f"Testing samples:    {len(X_test)}")
 
     models = {
         "logistic_regression": LogisticRegression(
@@ -114,6 +117,7 @@ def main():
 
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
+    fitted_models = {}
     results = {}
 
     for name, classifier in models.items():
@@ -129,18 +133,18 @@ def main():
         print(f"\nTraining {name}...")
 
         pipeline.fit(X_train, y_train)
-    
-        fitted_models[name] = pipeline
 
+        # Model selection uses validation data only.
         metrics = evaluate_model(
             pipeline,
-            X_test,
-            y_test,
+            X_validation,
+            y_validation,
         )
 
+        fitted_models[name] = pipeline
         results[name] = metrics
 
-        print(f"\n{name.upper()} RESULTS")
+        print(f"\n{name.upper()} VALIDATION RESULTS")
 
         for metric, value in metrics.items():
             print(f"{metric}: {value:.4f}")
@@ -148,6 +152,7 @@ def main():
         model_path = MODEL_DIR / f"{name}.joblib"
         joblib.dump(pipeline, model_path)
 
+    # Select the best model using validation ROC-AUC.
     best_model_name = max(
         results,
         key=lambda name: results[name]["roc_auc"],
@@ -158,9 +163,17 @@ def main():
     best_model_path = MODEL_DIR / "best_model.joblib"
     joblib.dump(best_model, best_model_path)
 
-    print(f"\nBest model: {best_model_name}")
+    print("\nMODEL SELECTION")
+    print("---------------")
+    print(f"Best model: {best_model_name}")
+    print(
+        f"Validation ROC-AUC: "
+        f"{results[best_model_name]['roc_auc']:.4f}"
+    )
     print(f"Saved best model to: {best_model_path}")
+
     print("\nTraining complete!")
+
 
 if __name__ == "__main__":
     main()
