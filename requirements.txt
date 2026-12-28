@@ -7,3 +7,6 @@ joblib
 shap
 streamlit
 pytest
+xgboost
+lightgbm
+catboost

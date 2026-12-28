@@ -1,7 +1,7 @@
 
+import json
 
-from pathlib import Path
-
+import joblib
 import pandas as pd
 import streamlit as st
 
@@ -23,7 +23,7 @@ FIGURES_DIR = ROOT_DIR / "reports" / "figures"
 
 
 # --------------------------------------------------
-# DATA LOADING
+# DATA AND MODEL LOADING
 # --------------------------------------------------
 
 @st.cache_data
@@ -40,8 +40,6 @@ def load_data():
 
 @st.cache_data
 def load_threshold():
-    import json
-
     threshold_path = MODEL_DIR / "best_threshold.json"
 
     if not threshold_path.exists():
@@ -51,6 +49,25 @@ def load_threshold():
 
     with open(threshold_path, encoding="utf-8") as file:
         return json.load(file)["threshold"]
+
+
+@st.cache_resource
+def load_model():
+    model_path = MODEL_DIR / "best_model.joblib"
+
+    if not model_path.exists():
+        raise FileNotFoundError(
+            f"Model not found: {model_path}"
+        )
+
+    return joblib.load(model_path)
+
+
+def get_model_name(model):
+    """Identify the classifier inside the saved sklearn pipeline."""
+    classifier = model.named_steps["classifier"]
+
+    return classifier.__class__.__name__.replace("Classifier", "")
 
 
 def show_figure(filename, caption):
@@ -81,14 +98,39 @@ st.markdown(
 try:
     df = load_data()
     threshold = load_threshold()
+    model = load_model()
+    model_name = get_model_name(model)
 
-except (FileNotFoundError, ValueError, KeyError) as error:
+except (FileNotFoundError, ValueError, KeyError, AttributeError) as error:
     st.error(str(error))
     st.stop()
 
 
 # --------------------------------------------------
-# OVERVIEW METRICS
+# SELECTED MODEL INFORMATION
+# --------------------------------------------------
+
+st.divider()
+
+col1, col2 = st.columns(2)
+
+with col1:
+    st.metric(
+        "Selected ML Model",
+        model_name,
+    )
+
+with col2:
+    st.metric(
+        "Classification Threshold",
+        f"{threshold:.2f}",
+    )
+
+st.divider()
+
+
+# --------------------------------------------------
+# BUSINESS OVERVIEW METRICS
 # --------------------------------------------------
 
 total_customers = len(df)
@@ -100,25 +142,10 @@ st.subheader("Business Overview")
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric(
-    "Total Customers",
-    f"{total_customers:,}",
-)
-
-col2.metric(
-    "Churned Customers",
-    f"{churned_customers:,}",
-)
-
-col3.metric(
-    "Churn Rate",
-    f"{churn_rate:.1f}%",
-)
-
-col4.metric(
-    "Average Monthly Charges",
-    f"${average_monthly_charges:.2f}",
-)
+col1.metric("Total Customers", f"{total_customers:,}")
+col2.metric("Churned Customers", f"{churned_customers:,}")
+col3.metric("Churn Rate", f"{churn_rate:.1f}%")
+col4.metric("Average Monthly Charges", f"${average_monthly_charges:.2f}")
 
 st.divider()
 
@@ -249,7 +276,9 @@ with performance_tab:
 
     st.markdown(
         f"""
-        The selected model is evaluated using a held-out test set.
+        **Selected model:** {model_name}
+
+        **Evaluation:** Held-out test set
 
         **Classification threshold:** `{threshold:.2f}`
 
@@ -315,10 +344,7 @@ with prediction_tab:
         col1, col2, col3 = st.columns(3)
 
         with col1:
-            gender = st.selectbox(
-                "Gender",
-                ["Male", "Female"],
-            )
+            gender = st.selectbox("Gender", ["Male", "Female"])
 
             senior_citizen = st.selectbox(
                 "Senior Citizen",
@@ -326,15 +352,8 @@ with prediction_tab:
                 format_func=lambda value: "Yes" if value == 1 else "No",
             )
 
-            partner = st.selectbox(
-                "Has Partner",
-                ["Yes", "No"],
-            )
-
-            dependents = st.selectbox(
-                "Has Dependents",
-                ["Yes", "No"],
-            )
+            partner = st.selectbox("Has Partner", ["Yes", "No"])
+            dependents = st.selectbox("Has Dependents", ["Yes", "No"])
 
         with col2:
             tenure = st.number_input(
@@ -344,10 +363,7 @@ with prediction_tab:
                 value=12,
             )
 
-            phone_service = st.selectbox(
-                "Phone Service",
-                ["Yes", "No"],
-            )
+            phone_service = st.selectbox("Phone Service", ["Yes", "No"])
 
             multiple_lines = st.selectbox(
                 "Multiple Lines",

@@ -12,6 +12,9 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
+from catboost import CatBoostClassifier
+from lightgbm import LGBMClassifier
+from xgboost import XGBClassifier
 
 from src.config import MODEL_DIR, PROCESSED_DATA_DIR, ROOT_DIR
 from src.preprocessing.features import split_features_target
@@ -28,9 +31,18 @@ def to_dense(matrix):
 def create_data_splits(X, y):
     """
     Recreate the same stratified 60/20/20 split used during training.
+
+    Returns:
+        X_train:      60% training features
+        X_validation: 20% validation features
+        y_train:      60% training targets
+        y_validation: 20% validation targets
+
+    The final 20% test set is intentionally excluded.
     """
 
-    X_development, X_test, y_development, y_test = train_test_split(
+    # First split: 80% development, 20% final test
+    X_development, _, y_development, _ = train_test_split(
         X,
         y,
         test_size=0.20,
@@ -38,7 +50,9 @@ def create_data_splits(X, y):
         stratify=y,
     )
 
-    X_train, _, y_train, _ = train_test_split(
+    # Second split: 75% of development for training,
+    # 25% for validation (60% and 20% of the full dataset).
+    X_train, X_validation, y_train, y_validation = train_test_split(
         X_development,
         y_development,
         test_size=0.25,
@@ -46,7 +60,7 @@ def create_data_splits(X, y):
         stratify=y_development,
     )
 
-    return X_train, X_test, y_train, y_test
+    return X_train, X_validation, y_train, y_validation
 
 
 def main():
@@ -62,7 +76,7 @@ def main():
     df = pd.read_csv(data_path)
     X, y = split_features_target(df)
 
-    X_train, X_test, y_train, y_test = create_data_splits(X, y)
+    X_train, X_validation, y_train, y_validation = create_data_splits(X, y)
 
     model = joblib.load(model_path)
 
@@ -77,8 +91,8 @@ def main():
 
     result = permutation_importance(
         model,
-        X_test,
-        y_test,
+        X_validation,
+        y_validation,
         scoring="roc_auc",
         n_repeats=10,
         random_state=42,
@@ -86,11 +100,10 @@ def main():
     )
 
     importance = pd.DataFrame({
-        "feature": X_test.columns,
+        "feature": X_validation.columns,
         "importance_mean": result.importances_mean,
         "importance_std": result.importances_std,
     })
-
     importance = importance.sort_values(
         "importance_mean",
         ascending=False,
@@ -141,8 +154,8 @@ def main():
     )
 
     # Explain a sample of unseen test customers.
-    explain_raw = X_test.sample(
-        n=min(500, len(X_test)),
+    explain_raw = X_validation.sample(
+        n=min(500, len(X_validation)),
         random_state=42,
     )
 
@@ -163,14 +176,15 @@ def main():
             max_samples=len(background),
         )
 
-        explainer = shap.LinearExplainer(
-            classifier,
-            masker,
-        )
-
+        explainer = shap.LinearExplainer(classifier, masker)
         shap_explanation = explainer(explain_data)
 
-    elif isinstance(classifier, RandomForestClassifier):
+    elif isinstance(classifier, (
+        RandomForestClassifier,
+        CatBoostClassifier,
+        XGBClassifier,
+        LGBMClassifier,
+    )):
         explainer = shap.TreeExplainer(classifier)
         shap_explanation = explainer(explain_data)
 
