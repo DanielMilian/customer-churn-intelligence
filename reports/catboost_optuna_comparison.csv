@@ -1,0 +1,3 @@
+model,validation_roc_auc
+catboost_baseline,0.8384006303443644
+catboost_optuna_candidate,0.8414619339171768

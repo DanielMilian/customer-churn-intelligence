@@ -153,7 +153,7 @@ def main():
         random_state=42,
     )
 
-    # Explain a sample of unseen test customers.
+    # Explain a sample of validation customers.
     explain_raw = X_validation.sample(
         n=min(500, len(X_validation)),
         random_state=42,
