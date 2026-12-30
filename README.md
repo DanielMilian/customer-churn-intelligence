@@ -2,7 +2,7 @@
 
 A machine learning project that analyzes customer behavior, predicts customer churn, and provides an interactive dashboard for exploring churn patterns and individual customer risk.
 
-The project uses the **IBM Telco Customer Churn dataset** and demonstrates an end-to-end machine learning workflow, from data preparation and exploratory analysis to model evaluation, explainability, automated testing, and Docker deployment.
+The project uses the **IBM Telco Customer Churn dataset** and demonstrates an end-to-end machine learning workflow, from data preparation and exploratory analysis to model benchmarking, hyperparameter optimization, explainability, automated testing, and Docker deployment.
 
 ## Project Overview
 
@@ -12,10 +12,11 @@ This project aims to:
 
 - Explore customer characteristics and churn patterns.
 - Prepare and validate raw customer data.
-- Train and compare classification models.
+- Train and compare multiple classification models.
 - Select a model using validation performance.
-- Optimize the classification threshold.
-- Explain model predictions using SHAP.
+- Optimize model hyperparameters using Optuna.
+- Evaluate classification thresholds and their precision/recall trade-offs.
+- Explain model predictions using SHAP and permutation importance.
 - Provide an interactive Streamlit dashboard.
 - Package the application using Docker.
 
@@ -54,16 +55,19 @@ curl -L --fail \
 
 ### 2. Exploratory Data Analysis
 
-The analysis explores churn distribution and relationships between churn and customer characteristics, including contract type, tenure, and other service-related features.
+The analysis explores churn distribution and relationships between churn and customer characteristics, including contract type, tenure, monthly charges, and service subscriptions.
 
-### 3. Model training
+### 3. Model benchmarking
 
-Two classification algorithms are trained:
+Five classification algorithms are trained and compared:
 
 - Logistic Regression
 - Random Forest
+- XGBoost
+- LightGBM
+- CatBoost
 
-Both models use preprocessing pipelines containing numerical imputation and scaling, as well as categorical imputation and one-hot encoding.
+The models use preprocessing pipelines containing numerical imputation and scaling, as well as categorical imputation and encoding.
 
 Class weighting is used to account for the imbalance between churned and non-churned customers.
 
@@ -79,43 +83,69 @@ The dataset is divided using stratified sampling:
 
 The preprocessing pipeline is fitted using training data only.
 
-The best model is selected using validation ROC-AUC. The final test set remains untouched during model selection.
+Models are compared using validation performance. **CatBoost** was selected based on its validation ROC-AUC, with the strongest overall combination of ROC-AUC, PR-AUC, and F1-score among the benchmarked models.
 
-### 5. Classification threshold optimization
+The final test set is kept separate from model selection and hyperparameter optimization.
+
+### 5. Hyperparameter optimization with Optuna
+
+Optuna is used to optimize CatBoost hyperparameters through a 30-trial search using the Tree-structured Parzen Estimator (TPE) sampler.
+
+The optimization objective is validation ROC-AUC.
+
+The best candidate achieved:
+
+- Validation ROC-AUC: approximately **0.8415**
+- Validation PR-AUC: approximately **0.6530**
+- Validation F1-score at threshold 0.50: approximately **0.6277**
+
+The tuned model improved validation ROC-AUC and PR-AUC compared with the original CatBoost baseline.
+
+### 6. Classification threshold optimization
 
 The default classification threshold of 0.50 is not necessarily the most appropriate choice for identifying churn.
 
-This project evaluates thresholds between 0.30 and 0.70 using validation data and selects the threshold with the highest validation F1-score.
+Thresholds between 0.30 and 0.70 are evaluated using validation data to understand the trade-off between precision and recall.
 
-The selected threshold is **0.60**, with a validation F1-score of approximately **0.6262**.
+The selected threshold is **0.60**, which achieved:
 
-The selected threshold is saved in `models/best_threshold.json` and used by the prediction pipeline.
+- Validation precision: **0.5837**
+- Validation recall: **0.7086**
+- Validation F1-score: **0.6401**
 
-### 6. Final model evaluation
+The threshold is stored in `models/best_threshold.json` and used by the prediction pipeline.
 
-The selected model and threshold are evaluated on the held-out test set.
+The final test set is not used to select the classification threshold.
 
-| Metric | Test result |
+### 7. Final model evaluation
+
+The promoted CatBoost model and selected threshold are evaluated on the held-out test set.
+
+| Metric | Final test result |
 |---|---:|
-| Accuracy | 0.77 |
-| Precision | 0.54 |
-| Recall | 0.71 |
-| F1-score | 0.62 |
-| ROC-AUC | 0.8428 |
+| Accuracy | 0.7807 |
+| Precision | 0.5678 |
+| Recall | 0.7273 |
+| F1-score | 0.6377 |
+| ROC-AUC | 0.8477 |
+| PR-AUC | 0.6673 |
 
-The model identifies approximately 71% of customers who churned in the test set. Its precision indicates that some customers flagged as potential churners did not actually churn.
+The model identifies approximately **72.7% of customers who churned** in the test set.
+
+Its precision indicates that some customers flagged as potential churners did not actually churn.
 
 These results illustrate the trade-off between identifying more potential churners and generating false positive predictions.
 
-### 7. Model explainability
+### 8. Model explainability
 
-The project uses:
+The project uses two complementary approaches:
 
-- Permutation feature importance
-- SHAP feature importance
-- SHAP summary plots
+- **Permutation feature importance:** Measures how model performance changes when individual features are shuffled.
+- **SHAP (SHapley Additive exPlanations):** Estimates each feature's contribution to individual predictions and provides global feature importance and summary visualizations.
 
-These methods help identify which features influence model predictions. Feature importance describes predictive relationships and should not be interpreted as proof of causation.
+The analysis highlights important predictive features, including contract type, tenure, internet service, monthly charges, and online security.
+
+Feature importance describes predictive relationships and should not be interpreted as proof of causation.
 
 ## Interactive Dashboard
 
@@ -191,25 +221,52 @@ pip install -r requirements.txt
 Download the dataset using the instructions above, then run:
 
 ```bash
-python -m scripts.check_data
-python -m scripts.prepare_data
-python -m scripts.explore_data
+PYTHONPATH=. python -m scripts.check_data
+PYTHONPATH=. python -m scripts.prepare_data
+PYTHONPATH=. python -m scripts.explore_data
 ```
 
-### 5. Train and evaluate the models
+### 5. Train and benchmark the models
 
 ```bash
-python -m src.models.train
-python -m src.models.evaluate
+PYTHONPATH=. python -m src.models.train
 ```
 
-### 6. Run model explainability
+### 6. Optimize CatBoost hyperparameters
 
 ```bash
-python -m src.explainability.shap_analysis
+PYTHONPATH=. python -m src.models.tune_catboost
 ```
 
-### 7. Launch the dashboard
+Compare the baseline and tuned CatBoost models:
+
+```bash
+PYTHONPATH=. python -m src.models.compare_catboost
+```
+
+### 7. Configure the promoted model
+
+After reviewing validation results, promote the tuned candidate:
+
+```bash
+cp models/catboost_tuned_candidate.joblib models/best_model.joblib
+```
+
+Configure the selected validation threshold in `models/best_threshold.json`:
+
+```json
+{
+    "threshold": 0.60
+}
+```
+
+### 8. Run model explainability
+
+```bash
+PYTHONPATH=. python -m src.explainability.shap_analysis
+```
+
+### 9. Launch the dashboard
 
 ```bash
 PYTHONPATH=. streamlit run app/dashboard.py
@@ -260,10 +317,14 @@ pytest -v
 
 ## Technologies
 
-- Python
+- Python 3.12
 - Pandas
 - NumPy
 - Scikit-learn
+- CatBoost
+- XGBoost
+- LightGBM
+- Optuna
 - Matplotlib
 - Seaborn
 - SHAP
@@ -278,6 +339,7 @@ pytest -v
 - Predictions represent estimated churn probabilities, not certainty.
 - Feature importance does not establish causal relationships.
 - The model has not been validated on a separate company's customer data or in a live production environment.
+- The trained model artifacts and datasets are excluded from Git and must be generated or supplied locally.
 
 ## License
 
