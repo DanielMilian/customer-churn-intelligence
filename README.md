@@ -157,25 +157,25 @@ The interactive Streamlit dashboard provides four main sections for exploring cu
 
 Customer statistics, churn distribution, and key business insights.
 
-![Dashboard Overview](reports/screenshots/overview.png)
+![Dashboard Overview](reports/screenshots/customer_churn_Overview.png)
 
 ### 2. Customer Analytics
 
 Exploration of churn patterns across customer characteristics, services, and contract types.
 
-![Customer Analytics](reports/screenshots/customer_analytics.png)
+![Customer Analytics](reports/screenshots/customer_churn_Customer_Analytics.png)
 
 ### 3. Model Performance
 
 Model evaluation metrics, confusion matrix, ROC curve, and SHAP explainability visualizations.
 
-![Model Performance](reports/screenshots/model_performance.png)
+![Model Performance](reports/screenshots/customer_churn_Model_Performance.png)
 
 ### 4. Predict Churn
 
 Enter customer information to obtain an estimated churn probability and risk classification.
 
-![Predict Churn](reports/screenshots/predict_churn.png)
+![Predict Churn](reports/screenshots/customer_churn_Predict_Churn.png)
 
 ## Project Structure
 
