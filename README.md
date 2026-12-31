@@ -149,32 +149,33 @@ Feature importance describes predictive relationships and should not be interpre
 
 ## Interactive Dashboard
 
-1. Overview
+## Dashboard Preview
 
-Displays the main customer statistics, churn distribution, and key business insights.
+The interactive Streamlit dashboard provides four main sections for exploring customer churn and model predictions.
 
-<p align="center">
-  <img src="reports/screenshots/overview.png" alt="Customer Churn Intelligence dashboard overview" width="900">
-</p>
-2. Customer Analytics
+### 1. Overview
 
-Explores churn patterns across customer characteristics, services, and contract types.
+Customer statistics, churn distribution, and key business insights.
 
-<p align="center">
-  <img src="reports/screenshots/customer_analytics.png" alt="Customer analytics dashboard" width="900">
-</p>
-3. Model Performance
+![Dashboard Overview](reports/screenshots/overview.png)
 
-Presents model evaluation metrics, confusion matrix, ROC curve, and SHAP explainability visualizations.
+### 2. Customer Analytics
 
-<p align="center">   <img src="reports/screenshots/model_performance.png" alt="Model performance dashboard" width="900"> </p>
-4. Predict Churn
+Exploration of churn patterns across customer characteristics, services, and contract types.
 
-Allows users to enter customer information and obtain an estimated churn probability and risk classification.
+![Customer Analytics](reports/screenshots/customer_analytics.png)
 
-<p align="center">
-  <img src="reports/screenshots/predict_churn.png" alt="Customer churn prediction interface" width="900">
-</p>
+### 3. Model Performance
+
+Model evaluation metrics, confusion matrix, ROC curve, and SHAP explainability visualizations.
+
+![Model Performance](reports/screenshots/model_performance.png)
+
+### 4. Predict Churn
+
+Enter customer information to obtain an estimated churn probability and risk classification.
+
+![Predict Churn](reports/screenshots/predict_churn.png)
 
 ## Project Structure
 
