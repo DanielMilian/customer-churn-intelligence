@@ -1,0 +1,3 @@
+model,validation_roc_auc,validation_pr_auc
+logistic_regression_baseline,0.8363700948099926,0.6425829577347739
+logistic_regression_optuna_cv_candidate,0.836406262109587,0.6436485027609391

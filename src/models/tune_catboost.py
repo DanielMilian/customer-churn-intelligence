@@ -1,5 +1,4 @@
 
-
 import json
 
 import joblib
@@ -8,7 +7,11 @@ import pandas as pd
 
 from catboost import CatBoostClassifier
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import (
+    train_test_split,
+    StratifiedKFold,
+    cross_val_score,
+)
 from sklearn.pipeline import Pipeline
 
 from src.config import MODEL_DIR, PROCESSED_DATA_DIR, ROOT_DIR
@@ -21,17 +24,18 @@ from src.preprocessing.features import (
 
 RANDOM_STATE = 42
 N_TRIALS = 30
+N_SPLITS = 5
 
 
 def load_data():
-    """Load the cleaned dataset and recreate the original data split."""
+    """Load cleaned data and recreate the original development split."""
 
     data_path = PROCESSED_DATA_DIR / "telco_churn_cleaned.csv"
     df = pd.read_csv(data_path)
 
     X, y = split_features_target(df)
 
-    X_development, X_test, y_development, y_test = train_test_split(
+    X_development, _, y_development, _ = train_test_split(
         X,
         y,
         test_size=0.20,
@@ -55,7 +59,7 @@ def build_catboost_pipeline(
     categorical_features,
     params,
 ):
-    """Build the existing preprocessing pipeline with CatBoost."""
+    """Build preprocessing and CatBoost classification pipeline."""
 
     classifier = CatBoostClassifier(
         **params,
@@ -97,7 +101,7 @@ def main():
     if not baseline_path.exists():
         raise FileNotFoundError(
             f"CatBoost baseline not found: {baseline_path}. "
-            "Run src/models/train.py first."
+            "Run src.models.train first."
         )
 
     baseline_model = joblib.load(baseline_path)
@@ -115,7 +119,14 @@ def main():
     print("-----------------")
     print(f"Validation ROC-AUC: {baseline_roc_auc:.4f}")
 
-    # Optuna objective: maximize validation ROC-AUC.
+    # Five-fold stratified cross-validation.
+    cv = StratifiedKFold(
+        n_splits=N_SPLITS,
+        shuffle=True,
+        random_state=RANDOM_STATE,
+    )
+
+    # Optuna objective: maximize mean cross-validation ROC-AUC.
     def objective(trial):
 
         params = {
@@ -146,22 +157,33 @@ def main():
             params,
         )
 
-        pipeline.fit(X_train, y_train)
+        cv_scores = cross_val_score(
+            pipeline,
+            X_train,
+            y_train,
+            cv=cv,
+            scoring="roc_auc",
+            n_jobs=1,
+        )
 
-        probabilities = pipeline.predict_proba(
-            X_validation
-        )[:, 1]
+        trial.set_user_attr(
+            "cv_std",
+            float(cv_scores.std()),
+        )
 
-        score = roc_auc_score(y_validation, probabilities)
+        return float(cv_scores.mean())
 
-        return score
-
-    print(f"\nStarting Optuna optimization: {N_TRIALS} trials")
+    print(
+        f"\nStarting Optuna optimization: "
+        f"{N_TRIALS} trials, {N_SPLITS}-fold CV"
+    )
 
     study = optuna.create_study(
         direction="maximize",
-        sampler=optuna.samplers.TPESampler(seed=RANDOM_STATE),
-        study_name="catboost_churn_optimization",
+        sampler=optuna.samplers.TPESampler(
+            seed=RANDOM_STATE
+        ),
+        study_name="catboost_churn_optimization_cv",
     )
 
     study.optimize(
@@ -174,13 +196,17 @@ def main():
     print("\nOPTUNA RESULTS")
     print("--------------")
     print(f"Completed trials: {len(study.trials)}")
-    print(f"Best validation ROC-AUC: {study.best_value:.4f}")
+    print(f"Best mean CV ROC-AUC: {study.best_value:.4f}")
+    print(
+        "Best CV standard deviation: "
+        f"{study.best_trial.user_attrs['cv_std']:.4f}"
+    )
     print("Best parameters:")
 
     for name, value in study.best_params.items():
         print(f"{name}: {value}")
 
-    # Train the best candidate on the training split only.
+    # Train the best candidate on the complete training split.
     tuned_pipeline = build_catboost_pipeline(
         numerical_features,
         categorical_features,
@@ -189,6 +215,7 @@ def main():
 
     tuned_pipeline.fit(X_train, y_train)
 
+    # Evaluate candidate on the original validation split.
     tuned_probabilities = tuned_pipeline.predict_proba(
         X_validation
     )[:, 1]
@@ -198,43 +225,62 @@ def main():
         tuned_probabilities,
     )
 
-    # Save the candidate separately; do not promote it yet.
-    candidate_path = MODEL_DIR / "catboost_tuned_candidate.joblib"
+    # Save candidate separately; do not promote automatically.
+    candidate_path = MODEL_DIR / "catboost_tuned_cv_candidate.joblib"
     joblib.dump(tuned_pipeline, candidate_path)
 
-    params_path = MODEL_DIR / "catboost_optuna_best_params.json"
+    # Save best parameters.
+    params_path = MODEL_DIR / "catboost_optuna_cv_best_params.json"
 
-    with open(params_path, "w") as file:
+    with open(params_path, "w", encoding="utf-8") as file:
         json.dump(study.best_params, file, indent=4)
 
-    # Export all trial results.
+    # Export all Optuna trial results.
     trials_df = study.trials_dataframe()
-    trials_path = reports_dir / "catboost_optuna_trials.csv"
+
+    trials_path = reports_dir / "catboost_optuna_cv_trials.csv"
     trials_df.to_csv(trials_path, index=False)
 
-    # Compare baseline and tuned candidate on the same validation data.
+    # Save cross-validation summary.
+    cv_summary = pd.DataFrame([
+        {
+            "model": "catboost",
+            "cv_folds": N_SPLITS,
+            "best_mean_cv_roc_auc": study.best_value,
+            "best_cv_std": study.best_trial.user_attrs["cv_std"],
+            "n_trials": len(study.trials),
+        }
+    ])
+
+    cv_summary_path = reports_dir / "catboost_cv_summary.csv"
+    cv_summary.to_csv(cv_summary_path, index=False)
+
+    # Compare baseline and tuned candidate on validation.
     comparison_df = pd.DataFrame([
         {
             "model": "catboost_baseline",
             "validation_roc_auc": baseline_roc_auc,
         },
         {
-            "model": "catboost_optuna_candidate",
+            "model": "catboost_optuna_cv_candidate",
             "validation_roc_auc": tuned_roc_auc,
         },
     ])
 
-    comparison_path = reports_dir / "catboost_optuna_comparison.csv"
+    comparison_path = reports_dir / "catboost_optuna_cv_comparison.csv"
     comparison_df.to_csv(comparison_path, index=False)
 
     print("\nBASELINE VS OPTIMIZED CANDIDATE")
     print("--------------------------------")
     print(comparison_df.to_string(index=False))
 
-    print(f"\nCandidate saved to: {candidate_path}")
-    print(f"Best parameters saved to: {params_path}")
-    print(f"Trial history saved to: {trials_path}")
-    print(f"Comparison saved to: {comparison_path}")
+    print("\nSAVED RESULTS")
+    print("-------------")
+    print(f"Candidate model: {candidate_path}")
+    print(f"Best parameters: {params_path}")
+    print(f"Trial history: {trials_path}")
+    print(f"CV summary: {cv_summary_path}")
+    print(f"Validation comparison: {comparison_path}")
 
     print("\nOptimization complete.")
     print("The existing best_model.joblib has not been changed.")

@@ -1,0 +1,3 @@
+model,validation_roc_auc,validation_pr_auc
+xgboost_baseline,0.8340605543930352,0.6336449067439074
+xgboost_optuna_cv_candidate,0.8400785347076909,0.6446733646214708

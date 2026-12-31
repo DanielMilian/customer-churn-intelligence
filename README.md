@@ -89,33 +89,51 @@ The final test set is kept separate from model selection and hyperparameter opti
 
 ### 5. Hyperparameter optimization with Optuna
 
-Optuna is used to optimize CatBoost hyperparameters through a 30-trial search using the Tree-structured Parzen Estimator (TPE) sampler.
+Optuna is used to optimize the three strongest models from the initial benchmark: CatBoost, XGBoost, and Logistic Regression.
 
-The optimization objective is validation ROC-AUC.
+Each model is optimized independently using 30 trials and five-fold stratified cross-validation.
 
-The best candidate achieved:
+The optimization objective is mean cross-validation ROC-AUC. The preprocessing pipeline is fitted independently within each fold to prevent data leakage.
 
-- Validation ROC-AUC: approximately **0.8415**
-- Validation PR-AUC: approximately **0.6530**
-- Validation F1-score at threshold 0.50: approximately **0.6277**
+The final validation split is kept separate from cross-validation and is used to compare the optimized candidates. The final test set is not used for hyperparameter optimization or model selection.
 
-The tuned model improved validation ROC-AUC and PR-AUC compared with the original CatBoost baseline.
+#### Cross-validation results
 
-### 6. Classification threshold optimization
+| Model | Mean CV ROC-AUC | CV standard deviation |
+|---|---:|---:|
+| CatBoost | **0.8514** | 0.0112 |
+| XGBoost | 0.8512 | 0.0119 |
+| Logistic Regression | 0.8481 | 0.0118 |
 
-The default classification threshold of 0.50 is not necessarily the most appropriate choice for identifying churn.
+#### Tuned model comparison
 
-Thresholds between 0.30 and 0.70 are evaluated using validation data to understand the trade-off between precision and recall.
+All three candidates are evaluated on the same validation split at a classification threshold of 0.50.
 
-The selected threshold is **0.60**, which achieved:
+| Model | Validation ROC-AUC | Validation PR-AUC | F1-score |
+|---|---:|---:|---:|
+| CatBoost | **0.8410** | **0.6530** | **0.6277** |
+| XGBoost | 0.8401 | 0.6447 | 0.6165 |
+| Logistic Regression | 0.8364 | 0.6436 | 0.6245 |
 
-- Validation precision: **0.5837**
-- Validation recall: **0.7086**
-- Validation F1-score: **0.6401**
+CatBoost remains the selected model, achieving the strongest validation ROC-AUC, PR-AUC, and F1-score among the optimized candidates.
 
-The threshold is stored in `models/best_threshold.json` and used by the prediction pipeline.
+Optimization parameters, trial histories, cross-validation summaries, and comparison results are saved in the `models/` and `reports/` directories.
 
-The final test set is not used to select the classification threshold.
+### 6. Optimize model hyperparameters
+
+Run the Optuna optimization scripts:
+
+```bash
+PYTHONPATH=. python -m src.models.tune_catboost
+PYTHONPATH=. python -m src.models.tune_xgboost
+PYTHONPATH=. python -m src.models.tune_logistic_regression
+```
+
+Compare the optimized candidates:
+
+```bash
+PYTHONPATH=. python -m src.models.compare_tuned_models
+```
 
 ### 7. Final model evaluation
 

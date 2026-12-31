@@ -1,0 +1,2 @@
+model,cv_folds,best_mean_cv_roc_auc,best_cv_std,n_trials
+xgboost,5,0.8511574597237992,0.011916119593097293,30
